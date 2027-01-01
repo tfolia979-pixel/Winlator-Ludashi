@@ -12,6 +12,6 @@ workflows:
       - name: Build APK
         script: |
           chmod +x gradlew
-          ./gradlew assembleCmodDebug --no-daemon -x lint -x test
+          ./gradlew assembleDebug --no-daemon -x lint -x test
     artifacts:
       - app/build/outputs/apk/**/*.apk
