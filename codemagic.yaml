@@ -1,0 +1,17 @@
+workflows:
+  android-sims1-apk:
+    name: Build The Sims 1 APK
+    max_build_duration: 60
+    environment:
+      java: 17
+    scripts:
+      - name: Init submodules
+        script: git submodule update --init --recursive
+      - name: Set SDK
+        script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Build APK
+        script: |
+          chmod +x gradlew
+          ./gradlew assembleCmodDebug --no-daemon -x lint -x test
+    artifacts:
+      - app/build/outputs/apk/**/*.apk
