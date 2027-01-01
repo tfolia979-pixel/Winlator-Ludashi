@@ -88,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
+import com.winlator.cmod.GameDetailFragment
 import com.winlator.cmod.R
 import com.winlator.cmod.ShortcutsFragment
 import com.winlator.cmod.XrActivity
@@ -611,8 +612,11 @@ private fun ShortcutEditorContent(fragment: Fragment, shortcut: Shortcut, data: 
     }
 
     fun closeEditor() {
-        renameShortcutV2(shortcut, state.name)
-        if (fragment is ShortcutsFragment) fragment.refreshEditedShortcut(shortcut)
+        val renamed = renameShortcutV2(shortcut, state.name)
+        when (fragment) {
+            is ShortcutsFragment -> if (renamed != null) fragment.loadShortcutsList() else fragment.refreshEditedShortcut(shortcut)
+            is GameDetailFragment -> if (renamed != null) fragment.refreshEditedShortcut(renamed)
+        }
         close()
     }
 
@@ -1223,7 +1227,7 @@ private fun LazyListScope.ShortcutCategoryV2(
                         s.surfaceFormat = if (it == "BGRA") "bgra8" else "rgba8"
                         s.saveRenderer()
                     }
-                    if (s.displayServer == "X++" && (s.renderer == "Vulkan" || s.renderer == "DisplayX")) {
+                    if (!(s.renderer == "DisplayX" && s.trueDisplayX) && (s.renderer == "Vulkan" || s.renderer == "DisplayX" || s.displayServer != "X++")) {
                         SettingsDivider()
                         com.winlator.cmod.ui.settings.RendererFpsOptions(
                             limit = s.fpsLimit,
@@ -1231,17 +1235,17 @@ private fun LazyListScope.ShortcutCategoryV2(
                                 s.fpsLimit = it
                                 s.extra("nativeFpsLimit", it.toString())
                                 s.extra("nativeFpsLimiterEnabled", if (it > 0) "1" else "0")
-                                if (it == 0) {
+                                if (it == 0 || s.displayServer != "X++") {
                                     s.extra(com.winlator.cmod.core.VulkanPacer.EXTRA_ENABLED, "0")
                                 } else {
                                     s.extra(com.winlator.cmod.core.VulkanPacer.EXTRA_ENABLED, if (s.framePacing) "1" else "0")
                                 }
                             },
                             framePacing = s.framePacing,
-                            onFramePacing = {
+                            onFramePacing = if (s.displayServer == "X++") ({
                                 s.framePacing = it
                                 s.extra(com.winlator.cmod.core.VulkanPacer.EXTRA_ENABLED, if (s.fpsLimit > 0 && it) "1" else "0")
-                            }
+                            }) else null
                         )
                     }
                     if (s.renderer != "DisplayX") {
@@ -1743,24 +1747,6 @@ private fun parseShortcutComponentsV2(raw: String): Map<String, Int> {
     return result
 }
 
-private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
-    val clean = requested.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
-    if (clean.isBlank() || clean == shortcut.name) return
-
-    if (shortcut.getExtra("gogGameId").isNotBlank() || shortcut.getExtra("ludashiStore").isNotBlank()) {
-        shortcut.putExtra("storeDisplayName", clean)
-        shortcut.saveData()
-        return
-    }
-    val parent = shortcut.file.parentFile
-    val oldName = shortcut.name
-    val ext = shortcut.file.extension.takeIf { it.isNotBlank() } ?: "desktop"
-    val target = File(parent, "$clean.$ext")
-    if (target.exists() || !shortcut.file.renameTo(target)) return
-
-    val oldLink = File(parent, "$oldName.lnk")
-    if (oldLink.isFile) {
-        val newLink = File(parent, "$clean.lnk")
-        if (!newLink.exists()) oldLink.renameTo(newLink)
-    }
+private fun renameShortcutV2(shortcut: Shortcut, requested: String): File? {
+    return shortcut.renameTo(requested)
 }

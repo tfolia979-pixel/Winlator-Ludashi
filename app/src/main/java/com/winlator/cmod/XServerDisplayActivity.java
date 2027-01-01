@@ -537,8 +537,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
         }
         if (enableWinlatorLogs) {
-            winlatorLogcatLogger = new WinlatorLogcatLogger(LogView.getWinlatorLogFile(this));
-            winlatorLogcatLogger.start();
+            winlatorLogcatLogger = WinlatorLogcatLogger.startGameSession(this);
             ProcessHelper.addDebugCallback(winlatorLogcatLogger);
         }
 
@@ -1115,7 +1114,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
-            winlatorLogcatLogger.stop();
+            WinlatorLogcatLogger.stopGameSession(winlatorLogcatLogger, getApplicationContext());
             winlatorLogcatLogger = null;
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
@@ -1605,6 +1604,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             xServerView = nativeView;
         } else if (useDisplayX || useEGL) {
             XServerView javaView = new XServerView(this, xServer);
+            javaView.setDiagnosticsEnabled("1".equals(envVars.get("WINLATOR_X11")));
             if (useDisplayX) {
                 String dxDriverId = shortcut != null ? shortcut.getRendererDriverId()
                         : (container != null ? container.getRendererDriverId() : "system");
@@ -1623,7 +1623,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
             xServerView = javaView;
         } else {
             VulkanXServerView.loadNativeLibrary();
-            xServerView = new VulkanXServerView(this, xServer);
+            VulkanXServerView vkView = new VulkanXServerView(this, xServer);
+            vkView.setDiagnosticsEnabled("1".equals(envVars.get("WINLATOR_X11")));
+            xServerView = vkView;
         }
         final XServerRendererView renderer = xServerView;
         renderer.setCursorVisible(false);
@@ -4049,6 +4051,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             touchpadView.requestFocus();
             touchpadView.requestPointerCapture();
+        }
+
+        if (inputControlsView != null && inputControlsView.onGenericMotionEvent(event)) {
+            return true;
         }
 
         boolean handledByWinHandler = false;
