@@ -1,136 +1,332 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>The Sims 4 Mobile — Предпросмотр</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-tap-highlight-color:transparent;}
-body{background:#0b1618;color:#eaf7f5;padding-bottom:84px;user-select:none;max-width:720px;margin:0 auto;}
-.header{padding:20px 18px 10px;display:flex;align-items:center;gap:12px;}
-.plumbob{width:34px;height:34px;background:linear-gradient(135deg,#4df08b,#13a854);clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);box-shadow:0 0 18px rgba(45,224,116,.45);flex-shrink:0;}
-.title{font-size:21px;font-weight:800;letter-spacing:.3px;}
-.sub{font-size:12px;color:#8cb3ad;margin-top:2px;}
-.card{background:#122427;border:1px solid #1e3b40;border-radius:18px;padding:16px;margin:10px 16px;}
-.play-btn{width:100%;background:linear-gradient(90deg,#25d366,#16b877);color:#052113;border:none;border-radius:14px;padding:16px;font-size:17px;font-weight:800;letter-spacing:.8px;box-shadow:0 6px 20px rgba(37,211,102,.3);cursor:pointer;}
-.play-btn:active{transform:scale(.98);}
-.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:0 16px;}
-.mini-card{background:#122427;border:1px solid #1e3b40;border-radius:14px;padding:12px;}
-.mini-lbl{font-size:11px;color:#8cb3ad;margin-bottom:4px;}
-.mini-val{font-size:14px;font-weight:700;color:#4df08b;}
-.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #1a3338;}
-.row:last-child{border:none;}
-.pill{background:#193439;color:#cfeae6;border:1px solid #285158;border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;margin-left:6px;cursor:pointer;}
-.pill.active{background:#25d366;color:#052113;border-color:#25d366;}
-.nav{position:fixed;bottom:0;left:0;right:0;height:68px;background:#0e1d20;border-top:1px solid #1e3b40;display:flex;justify-content:space-around;align-items:center;max-width:720px;margin:0 auto;}
-.nav-item{display:flex;flex-direction:column;align-items:center;font-size:11px;color:#7ca19b;gap:4px;padding:8px 16px;border-radius:12px;cursor:pointer;}
-.nav-item.active{color:#4df08b;background:rgba(77,240,139,.1);font-weight:700;}
-.tab{display:none;}.tab.active{display:block;}
-</style>
-</head>
-<body>
+        String runtime = WineInfo.MAIN_WINE_VERSION.identifier();
+        WineInfo wineInfo = WineInfo.fromIdentifier(this, contentsManager, runtime);
+        final Container[] createdHolder = new Container[1];
+        final Object lock = new Object();
+        try {
+            JSONObject data = new JSONObject();
+            data.put("name", "TheSims1");
+            data.put("screenSize", "800x600");
+            data.put("envVars", Container.DEFAULT_ENV_VARS);
+            data.put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER);
+            data.put("graphicsDriverConfig", Container.DEFAULT_GRAPHICSDRIVERCONFIG);
+            data.put("rendererNative", false);
+            data.put("rendererPresentMode", "fifo");
+            data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
+            data.put("dxwrapperConfig", Container.DEFAULT_DXWRAPPERCONFIG);
+            data.put("audioDriver", Container.DEFAULT_AUDIO_DRIVER);
+            data.put("emulator", wineInfo.isArm64EC() ? "FEXCore" : "Box64");
+            data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);
+            data.put("drives", Container.DEFAULT_DRIVES);
+            data.put("box64Version", wineInfo.isArm64EC() ? DefaultVersion.WOWBOX64 : DefaultVersion.BOX64);
+            data.put("box64Preset", Box64Preset.PERFORMANCE);
+            data.put("fexcoreVersion", DefaultVersion.FEXCORE);
+            data.put("fexcorePreset", FEXCorePreset.INTERMEDIATE);
+            data.put("wineVersion", runtime);
+            OpenGLDriverDefaults.initialize(this, data);
+            manager.createContainerAsync(data, contentsManager, created -> {
+                synchronized (lock) {
+                    createdHolder[0] = created;
+                    lock.notifyAll();
+                }
+            });
+            synchronized (lock) {
+                if (createdHolder[0] == null) lock.wait(15000);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return createdHolder[0];
+    }
 
-<div class="header">
-  <div class="plumbob"></div>
-  <div>
-    <div class="title">The Sims 4 Mobile</div>
-    <div class="sub">Готово к запуску • Сенсорное управление</div>
-  </div>
-</div>
+    private File findSims1Exe() {
+        String customExe = sharedPreferences.getString("sims1_exe_path", "");
+        if (!customExe.isEmpty()) {
+            File f = new File(customExe);
+            if (f.isFile() && f.getName().equalsIgnoreCase("Sims.exe")) return f;
+        }
+        File ext = Environment.getExternalStorageDirectory();
+        File[] candidates = new File[]{
+                new File(ext, "Download/The Sims 1/Sims.exe"),
+                new File(ext, "Download/The Sims/Sims.exe"),
+                new File(ext, "Downloads/The Sims 1/Sims.exe"),
+                new File(ext, "The Sims 1/Sims.exe"),
+                new File(ext, "The Sims/Sims.exe"),
+                new File(ext, "Games/The Sims 1/Sims.exe")
+        };
+        for (File exe : candidates) {
+            if (exe.isFile()) return exe;
+        }
+        return null;
+    }
 
-<div id="tab-home" class="tab active">
-  <div class="card">
-    <button class="play-btn" onclick="alert('Запуск TS4_x64.exe в контейнере DisplayX!')">▶ ИГРАТЬ</button>
-    <div style="font-size:11px;color:#7ca19b;margin-top:10px;text-align:center;">/storage/emulated/0/Download/The Sims 4</div>
-  </div>
+    private File getSims1GameDir() {
+        File exe = findSims1Exe();
+        return exe != null ? exe.getParentFile() : null;
+    }
 
-  <div class="grid3">
-    <div class="mini-card"><div class="mini-lbl">Дополнения</div><div class="mini-val" id="dlcCount">3 вкл.</div></div>
-    <div class="mini-card"><div class="mini-lbl">Моды</div><div class="mini-val">14 файлов</div></div>
-    <div class="mini-card"><div class="mini-lbl">Память</div><div class="mini-val">31.4 ГБ</div></div>
-  </div>
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == OPEN_FILE_REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            String fileName = getFileNameFromUri(uri);
+            if (fileName == null || !fileName.equalsIgnoreCase("Sims.exe")) {
+                Toast.makeText(this, "Ошибка! Выберите именно файл Sims.exe", Toast.LENGTH_LONG).show();
+                if (webView != null) {
+                    webView.evaluateJavascript("if(window.onWrongFile) window.onWrongFile('" + (fileName != null ? fileName : "неизвестный файл") + "');", null);
+                }
+                return;
+            }
 
-  <div class="card">
-    <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Графика и FPS (движок X++)</div>
-    <div class="row">
-      <span style="font-size:13px;">Рендерер</span>
-      <div>
-        <button class="pill active" onclick="setPill(this, 'r')">DisplayX</button>
-        <button class="pill" onclick="setPill(this, 'r')">Vulkan</button>
-      </div>
-    </div>
-    <div class="row">
-      <span style="font-size:13px;">Лимит кадров</span>
-      <div>
-        <button class="pill active" onclick="setPill(this, 'f')">30</button>
-        <button class="pill" onclick="setPill(this, 'f')">60</button>
-        <button class="pill" onclick="setPill(this, 'f')">Макс</button>
-      </div>
-    </div>
-  </div>
-</div>
+            File resolvedFile = resolveFileFromUri(uri);
+            if (resolvedFile != null && resolvedFile.isFile()) {
+                sharedPreferences.edit().putString("sims1_exe_path", resolvedFile.getAbsolutePath()).apply();
+                Toast.makeText(this, "Sims.exe найден! Создаём контейнер...", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    ensureSims1Container();
+                    runOnUiThread(this::notifyWebState);
+                }).start();
+            } else {
+                Toast.makeText(this, "Не удалось получить путь. Выберите Sims.exe из памяти телефона (Download).", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
 
-<div id="tab-dlc" class="tab">
-  <div class="card">
-    <div style="font-size:15px;font-weight:700;margin-bottom:4px;">Дополнения и наборы</div>
-    <div style="font-size:11px;color:#7ca19b;margin-bottom:10px;">Отключайте лишние наборы для экономии ОЗУ</div>
-    <div class="row">
-      <div><div style="font-size:13px;font-weight:600;">Времена года (Seasons)</div><div style="font-size:11px;color:#7ca19b;">EP05</div></div>
-      <button class="pill active" onclick="toggleBtn(this)">Вкл</button>
-    </div>
-    <div class="row">
-      <div><div style="font-size:13px;font-weight:600;">Жизнь в городе (City Living)</div><div style="font-size:11px;color:#7ca19b;">EP03</div></div>
-      <button class="pill active" onclick="toggleBtn(this)">Вкл</button>
-    </div>
-    <div class="row">
-      <div><div style="font-size:13px;font-weight:600;">Жизнь на острове (Island Living)</div><div style="font-size:11px;color:#7ca19b;">EP07</div></div>
-      <button class="pill active" onclick="toggleBtn(this)">Вкл</button>
-    </div>
-    <div class="row">
-      <div><div style="font-size:13px;font-weight:600;">Кошки и собаки (Cats & Dogs)</div><div style="font-size:11px;color:#7ca19b;">EP04</div></div>
-      <button class="pill" onclick="toggleBtn(this)">Выкл</button>
-    </div>
-  </div>
-</div>
+    private String getFileNameFromUri(Uri uri) {
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+            return new File(uri.getPath()).getName();
+        }
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return cursor.getString(idx);
+            }
+        } catch (Exception ignored) {}
+        String last = uri.getLastPathSegment();
+        if (last != null && last.contains("/")) {
+            return last.substring(last.lastIndexOf('/') + 1);
+        }
+        return last;
+    }
 
-<div id="tab-mods" class="tab">
-  <div class="card">
-    <div style="font-size:15px;font-weight:700;margin-bottom:8px;">Моды и сохранения</div>
-    <div style="font-size:12px;color:#8cb3ad;margin-bottom:12px;">Путь к модам: .../Electronic Arts/The Sims 4/Mods</div>
-    <button class="play-btn" style="font-size:14px;padding:12px;" onclick="alert('Резервная копия сохранений создана в Download!')">Создать резервную копию сейвов</button>
-  </div>
-</div>
+    private File resolveFileFromUri(Uri uri) {
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+            return new File(uri.getPath());
+        }
+        try {
+            if (DocumentsContract.isDocumentUri(this, uri)) {
+                String docId = DocumentsContract.getDocumentId(uri);
+                String[] split = docId.split(":");
+                if (split.length >= 2 && "primary".equalsIgnoreCase(split[0])) {
+                    return new File(Environment.getExternalStorageDirectory(), split[1]);
+                }
+            }
+        } catch (Exception ignored) {}
 
-<div id="tab-sys" class="tab">
-  <div class="card">
-    <div style="font-size:15px;font-weight:700;margin-bottom:8px;">Система Ludashi 5.1</div>
-    <div style="font-size:12px;color:#8cb3ad;margin-bottom:12px;">Управление драйверами Turnip, DXVK и версиями FEXCore/Box64</div>
-    <button class="pill" style="width:100%;margin:0;padding:12px;text-align:center;" onclick="alert('Открытие менеджера компонентов Ludashi')">Открыть менеджер компонентов</button>
-  </div>
-</div>
+        String path = uri.getPath();
+        if (path != null) {
+            int idx = path.indexOf("primary:");
+            if (idx >= 0) {
+                return new File(Environment.getExternalStorageDirectory(), path.substring(idx + 8));
+            }
+            File direct = new File(path);
+            if (direct.isFile()) return direct;
+        }
+        return null;
+    }
 
-<div class="nav">
-  <div id="n-home" class="nav-item active" onclick="switchTab('home')">Главная</div>
-  <div id="n-dlc" class="nav-item" onclick="switchTab('dlc')">Дополнения</div>
-  <div id="n-mods" class="nav-item" onclick="switchTab('mods')">Моды</div>
-  <div id="n-sys" class="nav-item" onclick="switchTab('sys')">Система</div>
-</div>
+    private void notifyWebState() {
+        if (webView != null) {
+            runOnUiThread(() -> webView.evaluateJavascript("if(window.refreshApp) window.refreshApp();", null));
+        }
+    }
 
-<script>
-function switchTab(t){
-  document.querySelectorAll('.tab').forEach(e=>e.classList.remove('active'));
-  document.querySelectorAll('.nav-item').forEach(e=>e.classList.remove('active'));
-  document.getElementById('tab-'+t).classList.add('active');
-  document.getElementById('n-'+t).classList.add('active');
+    @Override
+    protected void onResume() {
+        super.onResume();
+        notifyWebState();
+    }
+
+    public class Sims1Bridge {
+        @JavascriptInterface
+        public String getStateJson() {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("installing", isInstallingCore);
+                obj.put("progress", coreProgress);
+
+                File exeFile = findSims1Exe();
+                File gameDir = exeFile != null ? exeFile.getParentFile() : null;
+                obj.put("gameFound", exeFile != null);
+                obj.put("gamePath", exeFile != null ? exeFile.getAbsolutePath() : "Не выбран (нажмите «Выбрать Sims.exe»)");
+
+                int fpsLimit = sharedPreferences.getInt("sims1_fps_limit", 30);
+                String renderer = sharedPreferences.getString("sims1_renderer", "DisplayX");
+                obj.put("fpsLimit", fpsLimit);
+                obj.put("renderer", renderer);
+
+                StatFs stat = new StatFs(Environment.getExternalStorageDirectory().getPath());
+                double freeGb = stat.getAvailableBytes() / (1024.0 * 1024.0 * 1024.0);
+                obj.put("freeSpaceGb", String.format("%.1f ГБ", freeGb));
+
+                JSONArray dlcs = new JSONArray();
+                int activeDlcCount = 0;
+                int downloadsCount = 0;
+                int savesCount = 0;
+
+                if (gameDir != null && gameDir.isDirectory()) {
+                    for (Map.Entry<String, String> entry : EXPANSION_NAMES.entrySet()) {
+                        String code = entry.getKey();
+                        File packFolder = new File(gameDir, code);
+                        if (packFolder.isDirectory()) {
+                            activeDlcCount++;
+                            JSONObject d = new JSONObject();
+                            d.put("code", code);
+                            d.put("name", entry.getValue());
+                            d.put("enabled", true);
+                            dlcs.put(d);
+                        }
+                    }
+                    File dlDir = new File(gameDir, "Downloads");
+                    if (dlDir.isDirectory()) downloadsCount = countFiles(dlDir);
+
+                    for (int i = 1; i <= 8; i++) {
+                        File userData = new File(gameDir, i == 1 ? "UserData" : "UserData" + i);
+                        if (userData.isDirectory()) savesCount++;
+                    }
+                }
+
+                obj.put("dlcs", dlcs);
+                obj.put("activeDlcCount", activeDlcCount);
+                obj.put("downloadsCount", downloadsCount);
+                obj.put("savesCount", savesCount);
+                return obj.toString();
+            } catch (Exception e) {
+                return "{\"error\":\"" + e.getMessage() + "\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public void selectSimsExe() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(Intent.createChooser(intent, "Выберите файл Sims.exe"), OPEN_FILE_REQUEST_CODE);
+            });
+        }
+
+        @JavascriptInterface
+        public void setGraphics(String renderer, int fpsLimit) {
+            sharedPreferences.edit()
+                    .putString("sims1_renderer", renderer)
+                    .putInt("sims1_fps_limit", fpsLimit)
+Используйте код с осторожностью.
+.apply();
+Container container = ensureSims1Container();
+if (container != null) {
+container.putExtra("useDisplayX", "DisplayX".equals(renderer) ? "1" : "0");
+container.putExtra("nativeFpsLimit", String.valueOf(fpsLimit));
+container.putExtra("nativeFpsLimiterEnabled", fpsLimit > 0 ? "1" : "0");
+container.saveData();
 }
-function setPill(el){
-  el.parentElement.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
-  el.classList.add('active');
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Графика: " + renderer + " • " + (fpsLimit == 0 ? "Без лимита" : fpsLimit + " FPS"), Toast.LENGTH_SHORT).show());
 }
-function toggleBtn(btn){
-  btn.classList.toggle('active');
-  btn.innerText = btn.classList.contains('active') ? 'Вкл' : 'Выкл';
+@JavascriptInterface
+public void backupSaves() {
+File gameDir = getSims1GameDir();
+if (gameDir == null) {
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Сначала выберите Sims.exe!", Toast.LENGTH_SHORT).show());
+return;
 }
-</script>
-</body>
-</html>
+File backupDir = new File(Environment.getExternalStorageDirectory(), "Download/Sims1_Saves_Backup_" + System.currentTimeMillis());
+for (int i = 1; i <= 8; i++) {
+String folderName = (i == 1) ? "UserData" : "UserData" + i;
+File src = new File(gameDir, folderName);
+if (src.isDirectory()) {
+copyFolder(src, new File(backupDir, folderName));
+}
+}
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Сохранения (UserData) скопированы в Download!", Toast.LENGTH_LONG).show());
+}
+@JavascriptInterface
+public void playGame() {
+if (isInstallingCore) {
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Подождите, идёт подготовка компонентов...", Toast.LENGTH_SHORT).show());
+return;
+}
+File exeFile = findSims1Exe();
+if (exeFile == null) {
+runOnUiThread(() -> Toast.makeText(MainActivity.this, "Сначала нажмите «Выбрать Sims.exe»!", Toast.LENGTH_LONG).show());
+return;
+}
+new Thread(() -> {
+Container container = ensureSims1Container();
+if (container == null) return;
+String extRoot = Environment.getExternalStorageDirectory().getAbsolutePath();
+String relPath = exeFile.getAbsolutePath().replace(extRoot, "");
+String winPath = "D:" + relPath.replace('/', '\');
+File desktopDir = container.getDesktopDir();
+if (!desktopDir.exists()) desktopDir.mkdirs();
+File shortcutFile = new File(desktopDir, "The Sims 1.desktop");
+String desktopContent = "[Desktop Entry]\n"
++ "Name=The Sims 1\n"
++ "Exec=env WINEPREFIX='" + container.getRootDir().getAbsolutePath() + "/.wine' wine '" + winPath + "' -r800x600 -w\n"
++ "Type=Application\n"
++ "StartupNotify=true\n"
++ "container_id:" + container.id + "\n\n"
++ "[Extra Data]\n"
++ "simTouchScreen=1\n"
++ "hideCursor=0\n"
++ "fullscreenStretched=1\n";
+try (FileOutputStream fos = new FileOutputStream(shortcutFile)) {
+fos.write(desktopContent.getBytes(StandardCharsets.UTF_8));
+} catch (IOException e) {
+e.printStackTrace();
+}
+runOnUiThread(() -> {
+Intent intent = new Intent(MainActivity.this, XServerDisplayActivity.class);
+intent.putExtra("container_id", container.id);
+intent.putExtra("shortcut_path", shortcutFile.getAbsolutePath());
+intent.putExtra("shortcut_name", "The Sims 1");
+startActivity(intent);
+});
+}).start();
+}
+}
+private int countFiles(File dir) {
+if (dir == null || !dir.isDirectory()) return 0;
+int count = 0;
+File[] files = dir.listFiles();
+if (files != null) {
+for (File f : files) {
+if (f.isFile()) count++;
+else if (f.isDirectory()) count += countFiles(f);
+}
+}
+return count;
+}
+private void copyFolder(File src, File dest) {
+if (!src.exists()) return;
+if (src.isDirectory()) {
+if (!dest.exists()) dest.mkdirs();
+String[] children = src.list();
+if (children != null) {
+for (String child : children) {
+copyFolder(new File(src, child), new File(dest, child));
+}
+}
+} else {
+try (FileInputStream in = new FileInputStream(src);
+FileOutputStream out = new FileOutputStream(dest)) {
+byte[] buf = new byte[8192];
+int len;
+while ((len = in.read(buf)) > 0) {
+out.write(buf, 0, len);
+}
+} catch (IOException e) {
+e.printStackTrace();
+}
+}
+}
+}
