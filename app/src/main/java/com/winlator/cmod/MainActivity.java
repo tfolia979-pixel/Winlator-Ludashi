@@ -1,4 +1,225 @@
-        String runtime = WineInfo.MAIN_WINE_VERSION.identifier();
+       package com.winlator.cmod;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.StatFs;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.Toast;
+
+import androidx.annotation.IntRange;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.preference.PreferenceManager;
+
+import com.winlator.cmod.box64.Box64Preset;
+import com.winlator.cmod.container.Container;
+import com.winlator.cmod.container.ContainerManager;
+import com.winlator.cmod.contents.ContentsManager;
+import com.winlator.cmod.core.DefaultVersion;
+import com.winlator.cmod.core.OpenGLDriverDefaults;
+import com.winlator.cmod.core.PreloaderDialog;
+import com.winlator.cmod.core.WineInfo;
+import com.winlator.cmod.core.WineRuntimeGuard;
+import com.winlator.cmod.fexcore.FEXCorePreset;
+import com.winlator.cmod.services.NotificationService;
+import com.winlator.cmod.xenvironment.ImageFs;
+import com.winlator.cmod.xenvironment.ImageFsInstaller;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class MainActivity extends AppCompatActivity {
+    public static final @IntRange(from = 1, to = 19) byte CONTAINER_PATTERN_COMPRESSION_LEVEL = 9;
+    public static final int PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE = 500;
+    public static final int PERMISSION_POST_NOTIFICATIONS_REQUEST_CODE = 501;
+    public static final byte OPEN_FILE_REQUEST_CODE = 2;
+    public static final byte EDIT_INPUT_CONTROLS_REQUEST_CODE = 3;
+    public static final byte OPEN_DIRECTORY_REQUEST_CODE = 4;
+    public static final byte OPEN_IMAGE_REQUEST_CODE = 5;
+    public static final String NOTIFICATION_CHANNEL_ID = "TheSims1Mobile";
+    public static final int NOTIFICATION_ID = 100;
+
+    public final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
+    private SharedPreferences sharedPreferences;
+    private WebView webView;
+    private Intent notificationService;
+    private final com.winlator.cmod.ui.MainNavigationCache navigationCache = new com.winlator.cmod.ui.MainNavigationCache();
+    private boolean isInstallingCore = false;
+    private int coreProgress = 0;
+
+    public com.winlator.cmod.ui.MainNavigationCache getNavigationCache() { return navigationCache; }
+    public boolean isDetailMode() { return false; }
+    public void setDetailMode(boolean detail) {}
+    public void setBottomNavigationVisible(boolean visible) {}
+    public void setMainToolbarVisible(boolean visible) {}
+    public void navigateToMainDestination(int menuItemId) {}
+    public Fragment getVisibleMainFragment() { return null; }
+    public int getPreviousMainDestination(int selected) { return selected; }
+    public void applyImmersiveMode() { com.winlator.cmod.ui.theme.MenuImmersivePrefs.applyToActivity(this); }
+
+    private static final Map<String, String> EXPANSION_NAMES = new LinkedHashMap<String, String>() {{
+        put("ExpansionPack", "Livin' Large (Жизнь в кайф)");
+        put("ExpansionPack2", "House Party (Вечеринка)");
+        put("ExpansionPack3", "Hot Date (Свидание)");
+        put("ExpansionPack4", "Vacation (Отпуск)");
+        put("ExpansionPack5", "Unleashed (Питомцы)");
+        put("ExpansionPack6", "Superstar (Суперзвезда)");
+        put("ExpansionPack7", "Makin' Magic (Магия)");
+    }};
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
+        sharedPreferences.edit().putBoolean("dark_mode", true).apply();
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+        setTheme(R.style.AppTheme_Dark);
+
+        super.onCreate(savedInstanceState);
+        com.winlator.cmod.ui.UiStrings.install(this);
+        com.winlator.cmod.ui.toast.ForegroundActivityTracker.install(getApplication());
+        applyImmersiveMode();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(Color.parseColor("#0B1618"));
+            getWindow().setNavigationBarColor(Color.parseColor("#0B1618"));
+        }
+
+        notificationService = new Intent(this, NotificationService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)) {
+            createNotificationChannel();
+        }
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#0B1618"));
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        webView.addJavascriptInterface(new Sims1Bridge(), "SimsBridge");
+        setContentView(webView);
+
+        webView.loadUrl("file:///android_asset/launcher.html");
+
+        requestAppPermissions();
+        checkAndPrepareEngine();
+    }
+
+    private void createNotificationChannel() {
+        NotificationChannel channel = new NotificationChannel(NOTIFICATION_CHANNEL_ID, "The Sims 1 Mobile", NotificationManager.IMPORTANCE_LOW);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) manager.createNotificationChannel(channel);
+    }
+
+    private void requestAppPermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                }, PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE);
+            }
+        } else if (!Environment.isExternalStorageManager()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Доступ к файлам игры")
+                    .setMessage("Разрешите доступ ко всем файлам, чтобы лаунчер мог найти Sims.exe и запустить игру.")
+                    .setPositiveButton("Открыть настройки", (d, w) -> {
+                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    })
+                    .setNegativeButton("Позже", null)
+                    .show();
+        }
+    }
+
+    private void checkAndPrepareEngine() {
+        ImageFs imageFs = ImageFs.find(this);
+        boolean coreReady = imageFs.isValid() && imageFs.getVersion() >= ImageFsInstaller.LATEST_VERSION;
+        if (!coreReady) {
+            isInstallingCore = true;
+            coreProgress = 5;
+            notifyWebState();
+            ImageFsInstaller.installFromAssetsSilently(this, new ImageFsInstaller.InstallationProgressListener() {
+                @Override
+                public void onProgress(int progress) {
+                    coreProgress = progress;
+                    notifyWebState();
+                }
+
+                @Override
+                public void onFinished(boolean success) {
+                    if (success) {
+                        new Thread(() -> {
+                            try {
+                                if (!WineRuntimeGuard.isBundledMainInstalled(MainActivity.this)) {
+                                    ImageFsInstaller.installWineFromAssets(null, MainActivity.this);
+                                }
+                                ensureSims1Container();
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                            }
+                            isInstallingCore = false;
+                            coreProgress = 100;
+                            runOnUiThread(() -> {
+                                sharedPreferences.edit().putBoolean(OnboardingActivity.PREF_ONBOARDING_COMPLETE, true).apply();
+                                notifyWebState();
+                            });
+                        }).start();
+                    } else {
+                        isInstallingCore = false;
+                        notifyWebState();
+                    }
+                }
+            });
+        } else {
+            new Thread(() -> {
+                ensureSims1Container();
+                runOnUiThread(this::notifyWebState);
+            }).start();
+        }
+    }
+
+    private Container ensureSims1Container() {
+        ContentsManager contentsManager = new ContentsManager(this);
+        contentsManager.syncContents();
+        ContainerManager manager = new ContainerManager(this);
+        List<Container> containers = manager.getContainers();
+        if (!containers.isEmpty()) {
+            return containers.get(0);
+        }
+ String runtime = WineInfo.MAIN_WINE_VERSION.identifier();
         WineInfo wineInfo = WineInfo.fromIdentifier(this, contentsManager, runtime);
         final Container[] createdHolder = new Container[1];
         final Object lock = new Object();
